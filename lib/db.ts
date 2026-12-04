@@ -1,62 +1,9 @@
 import sqlite3 from "sqlite3";
 import fs from "fs";
 import path from "path";
-import { seedDatabase } from "./seed";
 
-const DB_DIR = path.join(process.cwd(), "data");
-const DB_PATH = path.join(DB_DIR, "equipment.db");
-
-const SCHEMA = `
-PRAGMA foreign_keys = ON;
-
--- Staff accounts. Requesters do not have accounts.
-CREATE TABLE IF NOT EXISTS users (
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
-  username      TEXT NOT NULL UNIQUE,
-  password_hash TEXT NOT NULL,
-  full_name     TEXT NOT NULL,
-  role          TEXT NOT NULL CHECK (role IN ('coordinator', 'depot'))
-);
-
--- Borrowable items. in_service = 0 means set aside (e.g. maintenance).
-CREATE TABLE IF NOT EXISTS equipment (
-  id           INTEGER PRIMARY KEY AUTOINCREMENT,
-  name         TEXT NOT NULL UNIQUE,
-  category     TEXT NOT NULL,
-  description  TEXT,
-  in_service   INTEGER NOT NULL DEFAULT 1 CHECK (in_service IN (0, 1)),
-  service_note TEXT
-);
-
--- One row per request. Dates are stored as YYYY-MM-DD text.
--- Overdue is not stored: it is worked out from status = 'checked_out'
--- and needed_until being in the past.
-CREATE TABLE IF NOT EXISTS loan_requests (
-  id              INTEGER PRIMARY KEY AUTOINCREMENT,
-  reference_code  TEXT NOT NULL UNIQUE,
-  requester_name  TEXT NOT NULL,
-  requester_email TEXT NOT NULL,
-  department      TEXT NOT NULL,
-  equipment_id    INTEGER NOT NULL REFERENCES equipment(id),
-  purpose         TEXT NOT NULL,
-  needed_from     TEXT NOT NULL,
-  needed_until    TEXT NOT NULL,
-  status          TEXT NOT NULL DEFAULT 'pending'
-                  CHECK (status IN ('pending', 'approved', 'denied', 'checked_out', 'returned')),
-  decision_note   TEXT,
-  decided_by      INTEGER REFERENCES users(id),
-  decided_at      TEXT,
-  checked_out_by  INTEGER REFERENCES users(id),
-  checked_out_at  TEXT,
-  returned_by     INTEGER REFERENCES users(id),
-  returned_at     TEXT,
-  created_at      TEXT NOT NULL DEFAULT (datetime('now')),
-  CHECK (needed_until >= needed_from)
-);
-
-CREATE INDEX IF NOT EXISTS idx_requests_equipment_dates
-  ON loan_requests (equipment_id, needed_from, needed_until);
-`;
+// Tables and test data are created by the setup script: npm run setup
+const DB_PATH = path.join(process.cwd(), "data", "equipment.db");
 
 // Keep one connection across Next.js hot reloads in dev.
 const globalForDb = globalThis as unknown as {
@@ -65,22 +12,27 @@ const globalForDb = globalThis as unknown as {
 
 function openDatabase(): Promise<sqlite3.Database> {
   return new Promise(function (resolve, reject) {
-    fs.mkdirSync(DB_DIR, { recursive: true });
+    if (!fs.existsSync(DB_PATH)) {
+      return reject(new Error("Database not found. Run `npm run setup` first."));
+    }
 
     const db = new sqlite3.Database(DB_PATH, function (openErr) {
       if (openErr) return reject(openErr);
 
-      // serialize() runs each queued statement one at a time, in order:
-      // tables are created first, then the seed runs.
       db.serialize(function () {
-        db.exec(SCHEMA, function (schemaErr) {
-          if (schemaErr) return reject(schemaErr);
+        // Foreign keys are off by default in SQLite and must be turned on per connection.
+        db.run("PRAGMA foreign_keys = ON");
 
-          seedDatabase(db, function (seedErr) {
-            if (seedErr) return reject(seedErr);
+        db.get(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'users'",
+          function (err, row) {
+            if (err) return reject(err);
+            if (!row) {
+              return reject(new Error("Database tables are missing. Run `npm run setup` first."));
+            }
             resolve(db);
-          });
-        });
+          }
+        );
       });
     });
   });
@@ -89,6 +41,10 @@ function openDatabase(): Promise<sqlite3.Database> {
 export function getDb(): Promise<sqlite3.Database> {
   if (!globalForDb.dbReady) {
     globalForDb.dbReady = openDatabase();
+    // If opening fails, try again on the next call instead of caching the error.
+    globalForDb.dbReady.catch(function () {
+      globalForDb.dbReady = undefined;
+    });
   }
   return globalForDb.dbReady;
 }

@@ -62,3 +62,29 @@ export type LoanRequest = LoanRequestFields & {
   returnedAt: string | null;
   createdAt: string;
 };
+
+// A request plus the name of the item, for lists and tables.
+export type LoanRequestWithItem = LoanRequest & {
+  equipmentName: string;
+};
+
+// Another request for the same item whose dates overlap.
+export type OverlappingRequest = Pick<
+  LoanRequest,
+  "referenceCode" | "status" | "requesterName" | "neededFrom" | "neededUntil"
+>;
+
+// Information shown to the Coordinator to help them decide.
+// None of it approves or denies anything on its own.
+export type ReviewWarnings = {
+  conflicts: OverlappingRequest[]; // approved or checked out, dates overlap
+  otherPending: OverlappingRequest[]; // other pending requests, dates overlap
+  setAside: { note: string | null } | null; // item marked out of service
+  stillOut: OverlappingRequest | null; // item is out and overdue
+  departmentActiveLoans: number; // department's other approved/checked out requests
+  startDatePassed: boolean;
+};
+
+export type ReviewItem = LoanRequestWithItem & {
+  warnings: ReviewWarnings;
+};

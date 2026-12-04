@@ -16,26 +16,26 @@ export default async function EquipmentPage() {
   const { items, generatedAt } = await getPublicEquipment();
 
   return (
-    <main className="mx-auto w-full max-w-3xl px-6 py-12">
+    <div className="mx-auto w-full max-w-5xl px-6 py-12">
       <h1 className="text-3xl font-bold">Available Equipment</h1>
-      <p className="mt-2 text-zinc-600 dark:text-zinc-400">
-        Equipment that can be borrowed from the Equipment Depot. Submit a request and the
-        Equipment Coordinator will review it.
+      <p className="mt-2 text-slate-600">
+        Equipment you can borrow from the Equipment Depot. Items that are checked out can still
+        be requested for later dates.
       </p>
 
       {items.length === 0 ? (
         <p className="mt-8">No equipment is available right now.</p>
       ) : (
-        <ul className="mt-8 grid gap-4 sm:grid-cols-2">
+        <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {items.map(function (item) {
             return <EquipmentCard key={item.id} item={item} />;
           })}
         </ul>
       )}
 
-      <p className="mt-8 text-xs text-zinc-500">
+      <p className="mt-8 text-xs text-slate-500">
         Last updated {generatedAt}. This list refreshes about every minute.
       </p>
-    </main>
+    </div>
   );
 }
